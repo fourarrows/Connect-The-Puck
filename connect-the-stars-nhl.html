@@ -1,0 +1,928 @@
+<title>Connect the Stars NHL</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A hockey trivia puzzle. Pick any two NHL players, or let the game choose them from modern, vintage or all eras, then link them on an ice rink by alternating teams and teammates. Player photos and era-accurate team logos appear as you build the chain. Like Six Degrees of Kevin Bacon or the movie game Connect the Stars, but for every NHL player since 1917. Scored with the NHL's three stars.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root {
+  /* Layout: setup screen with two player cards and a mode picker, then a rink canvas.
+     The chain runs top to bottom on the ice: start card, team and player cards joined by
+     a red passing line, a dashed slot for the next step, the target card, and a docked input. */
+  --bg: #edf1f6;
+  --surface: #fafbfd;
+  --ink: #0e1a2b;
+  --muted: #566377;
+  --line: #cdd6e2;
+  --chip: #e0e7f0;
+  --red: #c8102e;
+  --blue: #1b4fa0;
+  --ok: #17744a;
+  --bad: #b3261e;
+  --gold: #b7791f;
+  --ice: #e8f3fb;
+  --boards: #9db4cc;
+  --rink-red: #d4283c;
+  --rink-blue: #3a6fc4;
+  --plate: #ffffff;
+  --display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0a1220; --surface: #101b2d; --ink: #e8eef7; --muted: #95a3b8; --line: #25344a;
+    --chip: #1a2940; --red: #ff5568; --blue: #6ea3ff; --ok: #4cc38a; --bad: #ff7b72; --gold: #f0b84a;
+    --ice: #172a40; --boards: #3b5675; --rink-red: #c4425a; --rink-blue: #4a7fd6; --plate: #f2f6fb;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0a1220; --surface: #101b2d; --ink: #e8eef7; --muted: #95a3b8; --line: #25344a;
+  --chip: #1a2940; --red: #ff5568; --blue: #6ea3ff; --ok: #4cc38a; --bad: #ff7b72; --gold: #f0b84a;
+  --ice: #172a40; --boards: #3b5675; --rink-red: #c4425a; --rink-blue: #4a7fd6; --plate: #f2f6fb;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.45;
+  padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+header.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-bottom: 14px; border-bottom: 4px solid var(--red); }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.stars3 { display: flex; gap: 3px; }
+.stars3 i { width: 14px; height: 14px; background: var(--blue); clip-path: polygon(50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%); }
+.stars3 i:nth-child(2) { background: var(--red); transform: translateY(-3px); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(1.9rem, 6vw, 2.7rem); letter-spacing: .02em; text-transform: uppercase; line-height: 1; margin: 0; text-wrap: balance; }
+.tag { color: var(--muted); margin: 6px 0 0; font-size: .95rem; }
+.iconbtn { width: 42px; height: 42px; display: grid; place-items: center; border: 1.5px solid var(--ink); background: var(--surface); border-radius: 6px; font-size: 1.2rem; line-height: 1; }
+
+.btn { border: 1.5px solid var(--line); background: var(--surface); border-radius: 6px; padding: 9px 16px; font-weight: 600; }
+.btn:hover:not(:disabled) { border-color: var(--ink); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--red); }
+.btn.small { padding: 6px 12px; font-size: .9rem; }
+
+/* loading */
+.loading { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--blue); border-radius: 4px; padding: 22px 18px; }
+.loading .big { font-family: var(--display); font-weight: 700; font-size: 1.6rem; line-height: 1.1; }
+.loading p { margin: 6px 0 0; color: var(--muted); }
+.bar { height: 4px; margin-top: 14px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 40%; background: var(--red); animation: slide 1.1s ease-in-out infinite alternate; }
+@keyframes slide { from { margin-left: 0; } to { margin-left: 60%; } }
+.loading.err .bar { display: none; }
+.loading.err { border-top-color: var(--bad); }
+
+/* setup */
+.lead { font-family: var(--display); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; text-align: center; margin: 4px 0 0; font-size: 1.15rem; }
+.pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pick { position: relative; min-width: 0; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 4px; display: flex; flex-direction: column; }
+.badge { position: absolute; left: 0; top: 0; z-index: 2; background: var(--ink); color: var(--bg); font-family: var(--display); font-weight: 700; padding: 1px 11px; font-size: 1.1rem; }
+.pimg { aspect-ratio: 1 / 1; display: grid; place-items: center; background: var(--chip); overflow: hidden; }
+.pimg .ph-star { width: 68%; color: var(--muted); opacity: .55; }
+.pfield { position: relative; border-top: 1.5px solid var(--ink); }
+.pfield input { width: 100%; border: 0; background: var(--surface); padding: 12px 4px; text-align: center; font-family: var(--display); font-weight: 600; font-size: 1rem; letter-spacing: .01em; text-transform: uppercase; text-overflow: ellipsis; }
+.pfield input::placeholder { color: var(--muted); }
+.pmeta { min-height: 3.1em; font-size: .82rem; color: var(--muted); text-align: center; padding: 2px 8px 8px; font-variant-numeric: tabular-nums; }
+.rnd { border: 0; border-top: 1.5px solid var(--ink); background: var(--ink); color: var(--bg); padding: 12px 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; font-family: var(--display); font-size: .95rem; white-space: nowrap; border-radius: 0 0 2px 2px; }
+.rnd:hover { filter: brightness(1.15); }
+.pick:last-child .sugg { left: auto; right: 0; }
+.pick .sugg { width: max(100%, 280px); }
+
+.modes { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.modes .lbl { font-family: var(--display); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-size: .9rem; }
+.seg { display: inline-flex; flex-wrap: wrap; justify-content: center; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); max-width: 100%; }
+.seg button { border: 0; background: transparent; padding: 9px 14px; font-weight: 600; font-size: .92rem; color: var(--muted); }
+.seg button + button { border-left: 1.5px solid var(--line); }
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--bg); }
+.modecap { margin: 0; color: var(--muted); font-size: .9rem; text-align: center; }
+.startrow { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.startrow .btn { min-width: 150px; }
+.setupmsg { min-height: 1.4em; margin: 0; text-align: center; color: var(--bad); font-size: .95rem; }
+
+/* game header */
+.gamehead { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 4px solid var(--red); }
+.gamehead .ttl { min-width: 0; flex: 1; }
+.gamehead h1 { font-size: clamp(1.5rem, 5vw, 2rem); }
+.connect { margin: 4px 0 0; font-size: .95rem; color: var(--muted); overflow-wrap: anywhere; }
+.connect b { color: var(--gold); font-weight: 600; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.par { margin: 0; color: var(--muted); font-size: .92rem; }
+.par b { color: var(--ink); font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* rink canvas */
+.canvas { position: relative; background: var(--ice); border: 2px solid var(--boards); border-radius: 12px; overflow: hidden; min-height: 70vh; display: flex; flex-direction: column; }
+.rink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rink .ice { fill: var(--ice); }
+.rink .brd { fill: none; stroke: var(--boards); stroke-width: 3; }
+.rink .rl { stroke: var(--rink-red); fill: none; }
+.rink .bl { stroke: var(--rink-blue); fill: none; }
+.rink .dot { fill: var(--rink-red); stroke: none; }
+.rink .crease { fill: var(--rink-blue); fill-opacity: .18; stroke: var(--rink-red); stroke-width: 1.2; }
+.lane { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; padding: 22px 14px 28px; }
+.con { width: 3px; height: 22px; background: var(--rink-red); flex: none; }
+.con.dash { background: none; border-left: 3px dashed var(--rink-red); width: 0; }
+
+.node { width: min(100%, 420px); display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: center; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 8px; padding: 10px 12px 10px 10px; }
+.node.team { border-radius: 40px; border-color: var(--blue); padding: 8px 18px 8px 8px; grid-template-columns: 68px 1fr; }
+.node.target { border-color: var(--red); border-width: 2px; }
+.node.start { border-color: var(--blue); border-width: 2px; }
+.node.win { border-color: var(--gold); border-width: 3px; }
+.node .txt { min-width: 0; }
+.eyebrow { font-family: var(--display); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: .78rem; color: var(--muted); }
+.node .nm { font-family: var(--display); font-weight: 700; font-size: 1.45rem; line-height: 1.1; overflow-wrap: anywhere; }
+.node.team .nm { font-size: 1.2rem; letter-spacing: .03em; text-transform: uppercase; color: var(--blue); }
+.sub { color: var(--muted); font-size: .86rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+
+.port { position: relative; display: block; width: 76px; height: 76px; border-radius: 6px; overflow: hidden; background: var(--c, #4a5b73); flex: none; }
+.port.big { width: 100%; height: 100%; border-radius: 0; }
+.port .mono { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-family: var(--display); font-weight: 800; font-size: 1.9rem; letter-spacing: .04em; }
+.port.big .mono { font-size: clamp(2.4rem, 12vw, 4rem); }
+.port img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.crest { position: relative; display: block; width: 68px; height: 68px; border-radius: 50%; background: var(--plate); border: 3px solid var(--c, #4a5b73); overflow: hidden; flex: none; }
+.crest .cr { position: absolute; inset: 0; display: grid; place-items: center; color: var(--c, #4a5b73); font-family: var(--display); font-weight: 800; font-size: 1.25rem; letter-spacing: .02em; }
+.crest img { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: contain; background: var(--plate); }
+
+.slot { width: min(100%, 420px); background: var(--surface); border: 2px dashed var(--ink); border-radius: 8px; padding: 12px 14px; }
+.slot .q { font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.slot .eyebrow { margin-bottom: 2px; }
+.slot.active { border-style: solid; border-color: var(--red); }
+.slot.idle { text-align: left; font: inherit; color: inherit; cursor: pointer; opacity: .88; }
+.slot.idle:hover { opacity: 1; border-color: var(--blue); }
+.dockhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 560px; margin: 0 auto 8px; font-size: .9rem; color: var(--muted); }
+.dockhead span { min-width: 0; overflow-wrap: anywhere; }
+.hintbox { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 6px 14px; font-size: .93rem; }
+.hintbox p { margin: 6px 0; }
+.msg { min-height: 1.4em; margin: 6px 0 0; font-size: .93rem; }
+.msg.bad { color: var(--bad); }
+.msg.hint { color: var(--blue); font-weight: 500; }
+.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+.dock { position: sticky; bottom: 0; z-index: 6; background: var(--surface); border-top: 2px solid var(--ink); padding: 10px 14px; }
+.dock form { max-width: 560px; margin: 0 auto; }
+.row { display: flex; gap: 8px; }
+.field { position: relative; flex: 1; min-width: 0; }
+.field input, .pfield input { border-radius: 0; }
+.dock input { width: 100%; background: var(--bg); border: 1.5px solid var(--ink); border-radius: 6px; padding: 11px 12px; }
+.dock input::placeholder { color: var(--muted); }
+.sugg { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 6px; max-height: 280px; overflow-y: auto; text-align: left; text-transform: none; }
+.dock .sugg { top: auto; bottom: calc(100% + 8px); }
+.sugg li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 10px; border-radius: 4px; cursor: pointer; font-family: var(--body); font-size: 1rem; letter-spacing: 0; font-weight: 400; }
+.sugg li span { min-width: 0; overflow-wrap: anywhere; }
+.sugg li small { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.sugg li[aria-selected="true"], .sugg li:hover { background: var(--chip); }
+
+/* result */
+.result { width: min(100%, 420px); margin-top: 18px; background: var(--surface); border: 2px solid var(--gold); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.result h2 { font-family: var(--display); font-weight: 800; font-size: 1.7rem; text-transform: uppercase; letter-spacing: .03em; margin: 0; line-height: 1.1; }
+.bigstars { display: flex; gap: 6px; }
+.bigstars i { width: 30px; height: 30px; background: var(--line); clip-path: polygon(50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%); }
+.bigstars i.on { background: var(--gold); }
+.result p { margin: 0; }
+.stat { color: var(--muted); font-size: .92rem; font-variant-numeric: tabular-nums; }
+.best { margin: 0; padding-left: 1.2em; }
+.best li { margin: 3px 0; }
+.best small { color: var(--muted); }
+.rbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 10px 14px; }
+summary { cursor: pointer; font-weight: 600; }
+details p { margin: 8px 0 0; }
+.foot { color: var(--muted); font-size: .85rem; margin: 0; }
+
+@media (max-width: 380px) { .pickers { gap: 8px; } .node { grid-template-columns: 64px 1fr; } .port { width: 64px; height: 64px; } }
+@media (prefers-reduced-motion: reduce) { .shake, .bar i { animation: none; } }
+</style>
+
+<div class="wrap">
+  <div id="loading" class="loading" role="status">
+    <div class="big" id="loadTitle">Loading every NHL roster</div>
+    <p id="loadMsg">109 seasons, about 8,700 players. This takes a moment.</p>
+    <div class="bar" aria-hidden="true"><i></i></div>
+  </div>
+
+  <!-- SETUP -->
+  <div id="setup" hidden>
+    <div class="wrap">
+      <header class="top">
+        <div class="brand">
+          <div class="stars3" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div>
+            <h1>Connect the Stars</h1>
+            <p class="tag">NHL edition. Every player since 1917.</p>
+          </div>
+        </div>
+      </header>
+
+      <p class="lead">Choose two NHL players</p>
+
+      <div class="pickers">
+        <div class="pick">
+          <span class="badge">1</span>
+          <div class="pimg" id="pimg0"></div>
+          <div class="pfield">
+            <input id="in0" type="text" role="combobox" aria-label="First player" aria-autocomplete="list" aria-expanded="false" aria-controls="sg0" placeholder="Player's name" spellcheck="false" autocomplete="off" autocapitalize="words">
+            <ul class="sugg" id="sg0" role="listbox" hidden></ul>
+          </div>
+          <div class="pmeta" id="pmeta0"></div>
+          <button class="rnd" id="rnd0" type="button">Choose for me</button>
+        </div>
+        <div class="pick">
+          <span class="badge">2</span>
+          <div class="pimg" id="pimg1"></div>
+          <div class="pfield">
+            <input id="in1" type="text" role="combobox" aria-label="Second player" aria-autocomplete="list" aria-expanded="false" aria-controls="sg1" placeholder="Player's name" spellcheck="false" autocomplete="off" autocapitalize="words">
+            <ul class="sugg" id="sg1" role="listbox" hidden></ul>
+          </div>
+          <div class="pmeta" id="pmeta1"></div>
+          <button class="rnd" id="rnd1" type="button">Choose for me</button>
+        </div>
+      </div>
+
+      <div class="modes">
+        <span class="lbl" id="modeLbl">Random picks come from</span>
+        <div class="seg" role="radiogroup" aria-labelledby="modeLbl" id="modes">
+          <button role="radio" aria-checked="false" data-m="modern" type="button">Modern</button>
+          <button role="radio" aria-checked="false" data-m="vintage" type="button">Vintage</button>
+          <button role="radio" aria-checked="true" data-m="all" type="button">Through generations</button>
+        </div>
+        <p class="modecap" id="modeCap"></p>
+      </div>
+
+      <p class="setupmsg" id="setupMsg" aria-live="polite"></p>
+      <div class="startrow">
+        <button class="btn primary" id="startBtn" type="button" disabled>Start</button>
+        <button class="btn" id="surpriseBtn" type="button">Surprise me</button>
+      </div>
+
+      <details>
+        <summary>How it works</summary>
+        <p>Pick two players, or let the game pick them. Then build a chain between them on the ice. Name a team your first player played for, then a player who was on that team in a season your last player was also there. You can work from either end, and switch ends whenever you like: tap the other end's box or use Switch end. The two chains join as soon as they meet. Par is the fewest teams that can do it. You get three hints per game.</p>
+        <p>Each club counts as its own team, so the Quebec Nordiques and Colorado Avalanche are different answers. Nicknames like Leafs or Habs work.</p>
+      </details>
+    </div>
+  </div>
+
+  <!-- GAME -->
+  <div id="game" hidden>
+    <div class="wrap">
+      <div class="gamehead">
+        <button class="iconbtn" id="backBtn" type="button" aria-label="Back to player select">&larr;</button>
+        <div class="ttl">
+          <h1>Connect the Stars</h1>
+          <p class="connect" id="connect"></p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <p class="par" id="par"></p>
+        <div class="actions">
+          <button class="btn small" id="hintBtn" type="button">Hint</button>
+          <button class="btn small" id="undoBtn" type="button">Undo</button>
+          <button class="btn small" id="giveBtn" type="button">Give up</button>
+        </div>
+      </div>
+
+      <div class="hintbox" id="hintbox" hidden></div>
+
+      <section class="canvas" aria-label="Rink">
+        <svg class="rink" viewBox="0 0 200 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect class="ice" x="0" y="0" width="200" height="400"></rect>
+          <rect class="brd" x="6" y="6" width="188" height="388" rx="52"></rect>
+          <line class="rl" x1="6" y1="200" x2="194" y2="200" style="stroke-width:5"></line>
+          <circle class="bl" cx="100" cy="200" r="32" style="stroke-width:1.6"></circle>
+          <circle class="bl" cx="100" cy="200" r="2.6" style="fill:var(--rink-blue)"></circle>
+          <line class="bl" x1="6" y1="151" x2="194" y2="151" style="stroke-width:5"></line>
+          <line class="bl" x1="6" y1="249" x2="194" y2="249" style="stroke-width:5"></line>
+          <line class="rl" x1="14" y1="30" x2="186" y2="30" style="stroke-width:1.4"></line>
+          <line class="rl" x1="14" y1="370" x2="186" y2="370" style="stroke-width:1.4"></line>
+          <path class="crease" d="M87 30 A13 13 0 0 0 113 30 Z"></path>
+          <path class="crease" d="M87 370 A13 13 0 0 1 113 370 Z"></path>
+          <circle class="rl" cx="52" cy="70" r="32" style="stroke-width:1.2"></circle>
+          <circle class="rl" cx="148" cy="70" r="32" style="stroke-width:1.2"></circle>
+          <circle class="rl" cx="52" cy="330" r="32" style="stroke-width:1.2"></circle>
+          <circle class="rl" cx="148" cy="330" r="32" style="stroke-width:1.2"></circle>
+          <circle class="dot" cx="52" cy="70" r="3.2"></circle>
+          <circle class="dot" cx="148" cy="70" r="3.2"></circle>
+          <circle class="dot" cx="52" cy="330" r="3.2"></circle>
+          <circle class="dot" cx="148" cy="330" r="3.2"></circle>
+          <circle class="dot" cx="52" cy="168" r="2.4"></circle>
+          <circle class="dot" cx="148" cy="168" r="2.4"></circle>
+          <circle class="dot" cx="52" cy="232" r="2.4"></circle>
+          <circle class="dot" cx="148" cy="232" r="2.4"></circle>
+        </svg>
+
+        <div class="lane" id="lane"></div>
+
+        <div class="dock" id="dock">
+          <div class="dockhead"><span id="dockSide"></span><button class="btn small" id="swapBtn" type="button">Switch end</button></div>
+          <form id="form" autocomplete="off">
+            <div class="row">
+              <div class="field">
+                <input id="guess" type="text" role="combobox" aria-label="Your answer" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" placeholder="Guess a team or player" spellcheck="false" autocapitalize="words">
+                <ul class="sugg" id="sugg" role="listbox" hidden></ul>
+              </div>
+              <button class="btn primary" type="submit" id="addBtn">Add</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <p class="foot" id="foot"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9' .\-]/g, "").trim();
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const fmtN = (n) => n.toLocaleString("en-US");
+  const rnd = (a) => a[Math.floor(Math.random() * a.length)];
+  const maxOf = (set) => { let m = -Infinity; set.forEach((y) => { if (y > m) m = y; }); return m; };
+
+  const LOGO = "https://assets.nhle.com/logos/nhl/svg/";
+  const MUG = "https://assets.nhle.com/mugs/nhl/";
+  const seasonId = (y) => "" + y + (y + 1);
+
+  function yearsText(ys) {
+    const a = [...ys].sort((x, y) => x - y), out = [];
+    let s = a[0], e = a[0];
+    for (let i = 1; i <= a.length; i++) {
+      if (a[i] === e + 1) { e = a[i]; continue; }
+      out.push(s === e ? s + "\u2013" + String((s + 1) % 100).padStart(2, "0") : s + "\u2013" + (e + 1));
+      s = e = a[i];
+    }
+    return out.join(", ");
+  }
+  const careerText = (p) => p.first + "\u2013" + (p.last + 1);
+  const posName = { C: "Center", L: "Left wing", R: "Right wing", D: "Defense", G: "Goalie", F: "Forward" };
+  const NICK = { TOR: "leafs", MTL: "habs canadiens", PIT: "pens", WSH: "caps", OTT: "sens", NYI: "isles", TBL: "bolts", NSH: "preds", CHI: "hawks", DET: "wings", CBJ: "jackets", CAR: "canes", NJD: "devils", VGK: "knights", SJS: "sharks", STL: "blues", UTA: "hockey club", NYR: "rags" };
+  const PAL = { ANA: "#c4602a", ARI: "#8c2633", ATL: "#3f6fb5", BOS: "#b8860b", BUF: "#1f4aa8", CAR: "#cc0000", CBJ: "#1c3f7a", CGY: "#c8102e", CHI: "#cf0a2c", COL: "#6f263d", DAL: "#006847", DET: "#ce1126", EDM: "#e0501a", FLA: "#c8102e", LAK: "#5b6770", MIN: "#154734", MTL: "#af1e2d", NSH: "#c99700", NJD: "#ce1126", NYI: "#00539b", NYR: "#0038a8", OTT: "#c52032", PHI: "#e04a0a", PIT: "#a98a0c", SEA: "#2d7f97", SJS: "#006d75", STL: "#002f87", TBL: "#002868", TOR: "#1d4a9c", UTA: "#4a8fc7", VAN: "#0f6f86", VGK: "#9a7f45", WPG: "#2a4f8f", WSH: "#c8102e", MNS: "#154734", QUE: "#3466b0", WIN: "#2a4f8f", HFD: "#2e7d4f", PHX: "#8c2633", AFM: "#c8102e", CLR: "#8c2633" };
+  function teamColor(ab) {
+    if (PAL[ab]) return PAL[ab];
+    let h = 0; for (let i = 0; i < ab.length; i++) h = (h * 31 + ab.charCodeAt(i)) % 360;
+    return "hsl(" + h + ",42%,38%)";
+  }
+
+  let TEAM = {}, TEAMS = [], P = [], BYKEY = new Map(), THROUGH = 2026;
+  let rosterPl = [], plRosters = [], rosterTeam = [], rosterYear = [];
+  const POOL = { modern: [], vintage: [], all: [] };
+  const MODECAP = { modern: "Players who debuted in 1996-97 or later.", vintage: "Players who debuted between 1917-18 and 1956-57.", all: "Players from any season, 1917 to today." };
+  let SEL = [null, null], mode = "all", G = null;
+
+  /* ---------- images: photo and logo, with fallbacks drawn in the page ---------- */
+  function initials(name) {
+    const w = name.replace(/\s+(Jr|Sr)\.?$/i, "").split(/\s+/);
+    return (w[0].charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : "")).toUpperCase();
+  }
+  function mugUrls(p, ab, year) {
+    const out = [];
+    if (ab && year != null) out.push(MUG + seasonId(year) + "/" + ab + "/" + p.nhl + ".png");
+    const last = MUG + seasonId(p.last) + "/" + p.lastTeam + "/" + p.nhl + ".png";
+    if (out.indexOf(last) < 0) out.push(last);
+    return out;
+  }
+  function portrait(p, ab, year, cls) {
+    const u = mugUrls(p, ab, year);
+    return '<span class="port ' + (cls || "") + '" style="--c:' + teamColor(ab || p.lastTeam) + '"><span class="mono">' + esc(initials(p.name)) + '</span><img alt="" loading="lazy" referrerpolicy="no-referrer" src="' + u[0] + '" data-alt="' + u.slice(1).join(" ") + '"></span>';
+  }
+  function logoFor(ab, year) {
+    const T = TEAM[ab]; if (!T || !T.eras.length) return null;
+    let k = 0;
+    for (let i = 0; i < T.eras.length; i++) { if (T.eras[i][0] <= year) k = i; else break; }
+    const nxt = T.eras[k + 1];
+    return { url: LOGO + T.eras[k][1], from: T.eras[k][0], to: nxt ? nxt[0] - 1 : T.last, current: !nxt && T.last >= THROUGH, file: T.eras[k][1] };
+  }
+  const eraText = (L) => L.from + "\u2013" + (L.current ? "present" : L.to + 1);
+  function crest(ab, L) {
+    return '<span class="crest" style="--c:' + teamColor(ab) + '"><span class="cr">' + esc(ab) + "</span>" + (L ? '<img alt="" loading="lazy" referrerpolicy="no-referrer" src="' + L.url + '" data-alt="">' : "") + "</span>";
+  }
+  document.addEventListener("error", (e) => {
+    const t = e.target;
+    if (!t || t.tagName !== "IMG") return;
+    const alt = (t.getAttribute("data-alt") || "").split(" ").filter(Boolean);
+    if (alt.length) { t.setAttribute("data-alt", alt.slice(1).join(" ")); t.src = alt[0]; } else if (t.parentNode) t.parentNode.removeChild(t);
+  }, true);
+
+  const PLACEHOLDER = '<svg class="ph-star" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,6 62,38 96,38 68,58 79,92 50,72 21,92 32,58 4,38 38,38" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"></polygon><ellipse cx="50" cy="55" rx="17" ry="8" fill="currentColor"></ellipse><rect x="33" y="47" width="34" height="8" fill="currentColor"></rect><ellipse cx="50" cy="47" rx="17" ry="8" fill="currentColor" opacity=".55"></ellipse></svg>';
+
+  /* ---------- data ---------- */
+  function init(data) {
+    THROUGH = data.through;
+    Object.keys(data.teams).forEach((ab) => {
+      const t = data.teams[ab];
+      const key = norm(t[0].replace(/\s*\(.*?\)\s*/g, " "));
+      TEAM[ab] = { ab, name: t[0], first: t[1], last: t[2], eras: t[3] || [], key, search: key + " " + ab.toLowerCase() + " " + (NICK[ab] || "") };
+    });
+    TEAMS = Object.keys(TEAM).map((k) => TEAM[k]);
+    const rosterIndex = new Map();
+    P = data.players.map((r, i) => {
+      const st = new Map();
+      let first = 9999, last = 0, lastTeam = "";
+      r[3].split("|").forEach((chunk) => {
+        const c = chunk.indexOf(":"), ab = chunk.slice(0, c), set = new Set();
+        chunk.slice(c + 1).split(",").forEach((run) => {
+          const pr = run.split("-"), a = +pr[0], b = pr.length > 1 ? +pr[1] : a;
+          for (let y = a; y <= b; y++) set.add(y);
+        });
+        st.set(ab, set);
+        set.forEach((y) => { if (y < first) first = y; if (y >= last) { last = y; lastTeam = ab; } });
+      });
+      return { i, nhl: r[0], name: r[1], key: norm(r[1]), pos: r[2], st, teams: [...st.keys()], first, last, lastTeam, gp: r[4] || 0 };
+    });
+    plRosters = P.map(() => []);
+    P.forEach((p) => {
+      p.st.forEach((set, ab) => set.forEach((y) => {
+        const k = ab + "|" + y;
+        let ri = rosterIndex.get(k);
+        if (ri === undefined) { ri = rosterPl.length; rosterIndex.set(k, ri); rosterPl.push([]); rosterTeam.push(ab); rosterYear.push(y); }
+        rosterPl[ri].push(p.i); plRosters[p.i].push(ri);
+      }));
+      const arr = BYKEY.get(p.key); if (arr) arr.push(p.i); else BYKEY.set(p.key, [p.i]);
+      if (p.first >= 1996 && p.gp >= 250) POOL.modern.push(p.i);
+      if (p.first <= 1956 && p.gp >= 250) POOL.vintage.push(p.i);
+      if (p.gp >= (p.first < 1960 ? 300 : 500)) POOL.all.push(p.i);
+    });
+    $("#foot").textContent = fmtN(P.length) + " players from the 1917-18 season to 2026-27, built from regular-season rosters. Seasons through 2024-25 are complete. The 2025-26 and 2026-27 files hold only about 200 players each, so recent rookies and recent trades can be missing. A player counts for every team he played for in a season, so a mid-season trade can link players who never shared a game. Not affiliated with the NHL. Photos and logos load from the NHL's public image servers.";
+    $("#loading").hidden = true;
+    setScreen("setup");
+    renderModes();
+    SEL.forEach((_, k) => setupCard(k));
+  }
+
+  function bfsFrom(src) {
+    const n = P.length, dist = new Int16Array(n).fill(-1), prev = new Int32Array(n).fill(-1), prevR = new Int32Array(n).fill(-1);
+    const seenR = new Uint8Array(rosterPl.length), q = [src];
+    dist[src] = 0;
+    for (let h = 0; h < q.length; h++) {
+      const p = q[h];
+      for (const r of plRosters[p]) {
+        if (seenR[r]) continue; seenR[r] = 1;
+        for (const m of rosterPl[r]) if (dist[m] < 0) { dist[m] = dist[p] + 1; prev[m] = p; prevR[m] = r; q.push(m); }
+      }
+    }
+    return { dist, prev, prevR };
+  }
+  function overlap(a, b) { const out = []; a.forEach((y) => { if (b.has(y)) out.push(y); }); return out; }
+
+  /* a random player from the mode, or a partner at par 2 or more for a fixed player */
+  function randomPair(m, fixed) {
+    const pool = POOL[m];
+    for (let k = 0; k < 60; k++) {
+      const s = fixed != null ? fixed : rnd(pool), b = bfsFrom(s), c = [];
+      for (const t of pool) if (t !== s && b.dist[t] >= 2) c.push(t);
+      if (c.length) return [s, rnd(c)];
+    }
+    return null;
+  }
+
+  /* ---------- autocomplete ---------- */
+  function makeAuto(inp, ul, source, onPick) {
+    let shown = [], sel = -1;
+    function close() { ul.hidden = true; ul.innerHTML = ""; shown = []; sel = -1; inp.setAttribute("aria-expanded", "false"); inp.removeAttribute("aria-activedescendant"); }
+    function open() {
+      const q = norm(inp.value);
+      if (!q) { close(); return; }
+      shown = source(q);
+      if (!shown.length) { close(); return; }
+      ul.innerHTML = shown.map((o, k) => '<li role="option" id="' + ul.id + "-o" + k + '" data-k="' + k + '" aria-selected="false"><span>' + esc(o.label) + "</span><small>" + esc(o.sub) + "</small></li>").join("");
+      ul.hidden = false; sel = -1; inp.setAttribute("aria-expanded", "true");
+    }
+    function hl(k) {
+      const items = ul.children;
+      for (let m = 0; m < items.length; m++) items[m].setAttribute("aria-selected", m === k ? "true" : "false");
+      sel = k;
+      if (k >= 0) { inp.setAttribute("aria-activedescendant", ul.id + "-o" + k); if (items[k].scrollIntoView) items[k].scrollIntoView({ block: "nearest" }); }
+    }
+    inp.addEventListener("input", open);
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); if (!shown.length) open(); hl(Math.min(sel + 1, shown.length - 1)); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); hl(Math.max(sel - 1, 0)); }
+      else if (e.key === "Escape") close();
+    });
+    inp.addEventListener("blur", () => setTimeout(close, 150));
+    ul.addEventListener("mousedown", (e) => {
+      const li = e.target.closest("li"); if (!li) return;
+      e.preventDefault(); const o = shown[+li.getAttribute("data-k")]; close(); onPick(o);
+    });
+    return { close, items: () => shown, sel: () => sel };
+  }
+
+  function suggestPlayers(q, exclude) {
+    const toks = q.split(/\s+/).filter(Boolean);
+    if (q.length < 2) return [];
+    const out = [];
+    for (const p of P) {
+      if (exclude && exclude.has(p.i)) continue;
+      let ok = true;
+      for (const k of toks) if (p.key.indexOf(k) < 0) { ok = false; break; }
+      if (!ok) continue;
+      const sc = p.key.indexOf(q) === 0 ? 0 : p.key.split(" ").some((w) => w.indexOf(toks[0]) === 0) ? 1 : 2;
+      out.push({ p, sc });
+    }
+    out.sort((a, b) => a.sc - b.sc || b.p.gp - a.p.gp);
+    return out.slice(0, 8).map((o) => ({ type: "player", id: o.p.i, label: o.p.name, sub: o.p.pos + " \u00b7 " + careerText(o.p) }));
+  }
+  function suggestTeams(q) {
+    const toks = q.split(/\s+/).filter(Boolean);
+    return TEAMS.filter((t) => toks.every((k) => t.search.indexOf(k) >= 0))
+      .sort((a, b) => (a.key.indexOf(q) === 0 ? 0 : 1) - (b.key.indexOf(q) === 0 ? 0 : 1) || b.last - a.last)
+      .slice(0, 8).map((t) => ({ type: "team", ab: t.ab, label: t.name, sub: t.first + "\u2013" + (t.last + 1) }));
+  }
+
+  /* ---------- screens ---------- */
+  function setScreen(name) {
+    $("#setup").hidden = name !== "setup";
+    $("#game").hidden = name !== "game";
+    if (name === "setup") { try { window.scrollTo(0, 0); } catch (e) {} }
+  }
+  function setupMsg(t) { $("#setupMsg").textContent = t || ""; }
+
+  function renderModes() {
+    const box = $("#modes");
+    for (let i = 0; i < box.children.length; i++) box.children[i].setAttribute("aria-checked", box.children[i].getAttribute("data-m") === mode ? "true" : "false");
+    $("#modeCap").textContent = MODECAP[mode];
+  }
+
+  function setupCard(k) {
+    const id = SEL[k], box = $("#pimg" + k), meta = $("#pmeta" + k);
+    if (id == null) { box.innerHTML = PLACEHOLDER; meta.textContent = ""; }
+    else {
+      const p = P[id];
+      box.innerHTML = portrait(p, p.lastTeam, p.last, "big");
+      meta.innerHTML = esc(posName[p.pos] || p.pos) + " \u00b7 " + careerText(p) + "<br>" + fmtN(p.gp) + " GP \u00b7 " + p.teams.slice(0, 4).join(", ") + (p.teams.length > 4 ? "\u2026" : "");
+      $("#in" + k).value = p.name;
+    }
+    $("#startBtn").disabled = SEL[0] == null || SEL[1] == null;
+  }
+  function choose(k, id) { SEL[k] = id; setupMsg(""); setupCard(k); }
+
+  function chooseForMe(k) {
+    const other = SEL[1 - k];
+    if (other == null) { choose(k, rnd(POOL[mode])); return; }
+    const r = randomPair(mode, other);
+    if (r) choose(k, r[1]);
+  }
+  function surprise() {
+    const r = randomPair(mode);
+    if (!r) return;
+    SEL = [r[0], r[1]]; setupMsg(""); setupCard(0); setupCard(1);
+    startGame(r[0], r[1]);
+  }
+
+  /* ---------- game ---------- */
+  const MAXH = 3;
+  let CAPT = null, ALT = null;
+  const FRANCHISE = { QUE: "COL", WIN: "ARI", PHX: "ARI", UTA: "ARI", ATL: "WPG", HFD: "CAR", MNS: "DAL", AFM: "CGY", CLR: "NJD", KCS: "NJD", DCG: "DET", DFL: "DET", TAN: "TOR", TSP: "TOR" };
+
+  function startGame(s, t) {
+    const b = bfsFrom(s);
+    G = { s, t, par: b.dist[t], fromS: b, f: [{ k: "p", id: s }], b: [{ k: "p", id: t }], active: "f", hist: [], chain: null, misses: 0, hints: 0, hintLog: [], done: false, gaveUp: false };
+    $("#guess").value = ""; gameAuto.close(); setMsgHolder("", "");
+    setScreen("game");
+    render();
+  }
+  const sideChain = (s) => (s === "b" ? G.b : G.f);
+  const endOf = (s) => { const c = sideChain(s); return c[c.length - 1]; };
+  const stepKind = (s) => (endOf(s || G.active).k === "p" ? "team" : "player");
+  function currentPlayer(s) { const c = sideChain(s || G.active); for (let i = c.length - 1; i >= 0; i--) if (c[i].k === "p") return P[c[i].id]; }
+
+  let msgText = "", msgKind = "";
+  function setMsgHolder(t, k) { msgText = t; msgKind = k; const m = $("#msg"); if (m) { m.textContent = t; m.className = "msg" + (k ? " " + k : ""); } }
+  function renderMsgOnly() { const m = $("#msg"); if (m) { m.textContent = msgText; m.className = "msg" + (msgKind ? " " + msgKind : ""); } }
+
+  /* team and season shown beside a player node: the neighbouring team step, latest shared season */
+  function nodeContext(chain, i) {
+    const e = chain[i], p = P[e.id], nx = chain[i + 1], pv = chain[i - 1];
+    const t = nx && nx.k === "t" ? nx : pv && pv.k === "t" ? pv : null;
+    if (t) return { ab: t.ab, year: t.shared ? maxOf(t.shared) : maxOf(p.st.get(t.ab)) };
+    return { ab: p.lastTeam, year: p.last };
+  }
+  function teamYear(e) { return e.shared ? maxOf(e.shared) : maxOf(P[e.by].st.get(e.ab)); }
+
+  function playerNode(chain, i, cls, eyebrow) {
+    const p = P[chain[i].id], c = nodeContext(chain, i);
+    return '<div class="node ' + cls + '">' + portrait(p, c.ab, c.year) + '<div class="txt">' + (eyebrow ? '<div class="eyebrow">' + eyebrow + "</div>" : "") + '<div class="nm">' + esc(p.name) + '</div><div class="sub">' + esc(posName[p.pos] || p.pos) + " \u00b7 " + careerText(p) + "</div></div></div>";
+  }
+  function teamNode(e) {
+    const y = teamYear(e), L = logoFor(e.ab, y), prev = P[e.by];
+    const line1 = e.shared ? "Shared " + yearsText(e.shared) : esc(prev.name) + " played here " + yearsText(prev.st.get(e.ab));
+    return '<div class="node team">' + crest(e.ab, L) + '<div class="txt"><div class="nm">' + esc(TEAM[e.ab].name) + '</div><div class="sub">' + line1 + (L ? "<br>Logo from " + eraText(L) : "") + "</div></div></div>";
+  }
+  function nodesHtml(chain, reverse, mode) {
+    const n = chain.length, order = [];
+    for (let i = 0; i < n; i++) order.push(i);
+    if (reverse) order.reverse();
+    let h = "";
+    order.forEach((i, k) => {
+      if (k) h += '<div class="con"></div>';
+      if (chain[i].k === "t") { h += teamNode(chain[i]); return; }
+      let cls = "", eb = "";
+      if (mode === "final") { if (i === 0) { cls = "start"; eb = "Start"; } else if (i === n - 1) { cls = "target win"; eb = "Target reached"; } }
+      else if (mode === "f" && i === 0) { cls = "start"; eb = "Start"; }
+      else if (mode === "b" && i === 0) { cls = "target"; eb = "Target"; }
+      h += playerNode(chain, i, cls, eb);
+    });
+    return h;
+  }
+  function slotHtml(side) {
+    const kind = stepKind(side), cp = currentPlayer(side), where = side === "f" ? "From the start" : "From the target";
+    const q = kind === "team" ? "Which team did " + esc(cp.name) + " play for?" : "Who played for the " + esc(TEAM[endOf(side).ab].name) + " alongside " + esc(cp.name) + "?";
+    if (side === G.active) return '<div class="slot active" id="slotBox"><div class="eyebrow">' + where + '</div><p class="q">' + q + '</p><p class="msg' + (msgKind ? " " + msgKind : "") + '" id="msg" aria-live="polite">' + esc(msgText) + "</p></div>";
+    return '<button type="button" class="slot idle" data-side="' + side + '"><div class="eyebrow">' + where + '</div><p class="q">' + q + '</p><span class="sub">Tap to work from this end</span></button>';
+  }
+
+  function render() {
+    const A = P[G.s], B = P[G.t];
+    $("#connect").innerHTML = "Connect <b>" + esc(A.name) + "</b> and <b>" + esc(B.name) + "</b>";
+    $("#par").innerHTML = "Par: <b>" + G.par + (G.par === 1 ? " team" : " teams") + "</b>";
+    let h;
+    if (G.chain) h = nodesHtml(G.chain, false, "final");
+    else if (G.done) h = nodesHtml(G.f, false, "f") + '<div class="con dash"></div>' + nodesHtml(G.b, true, "b");
+    else h = nodesHtml(G.f, false, "f") + '<div class="con dash"></div>' + slotHtml("f") + '<div class="con dash"></div>' + slotHtml("b") + '<div class="con dash"></div>' + nodesHtml(G.b, true, "b");
+    $("#lane").innerHTML = h;
+    if (!G.done) {
+      $("#guess").placeholder = stepKind() === "team" ? "Guess a team, such as Maple Leafs" : "Guess a player";
+      $("#dockSide").textContent = "Working from " + currentPlayer().name + "'s end";
+    }
+    const hb = $("#hintbox");
+    hb.hidden = !G.hintLog.length;
+    hb.innerHTML = G.hintLog.map((t, i) => '<p><b>Hint ' + (i + 1) + ".</b> " + esc(t) + "</p>").join("");
+    $("#dock").hidden = G.done;
+    $("#hintBtn").textContent = "Hint" + (G.hints >= MAXH ? "" : " (" + (MAXH - G.hints) + " left)");
+    $("#undoBtn").disabled = G.done || !G.hist.length;
+    $("#hintBtn").disabled = G.done || G.hints >= MAXH;
+    ["#giveBtn", "#addBtn", "#guess", "#swapBtn"].forEach((s) => { $(s).disabled = G.done; });
+    if (G.done) showResult();
+  }
+
+  function miss(text) {
+    G.misses++; setMsgHolder(text, "bad");
+    const f = $("#slotBox"); if (f) { f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); }
+  }
+
+  /* joining the two chains */
+  function revSeg(c, j) {
+    const out = [];
+    for (let k = j; k >= 0; k--) { const e = c[k]; out.push(e.k === "p" ? e : { k: "t", ab: e.ab, by: c[k + 1].id, shared: e.shared }); }
+    return out;
+  }
+  function mergeChains(fiEnd, mid, bj, skipFirst) {
+    const seg = revSeg(G.b, bj);
+    G.chain = G.f.slice(0, fiEnd + 1).concat(mid ? [mid] : [], skipFirst ? seg.slice(1) : seg);
+    return true;
+  }
+  function tryJoin() {
+    const F = G.f, B = G.b, fe = F[F.length - 1], be = B[B.length - 1];
+    const players = (c) => c.map((e, i) => ({ e, i })).filter((x) => x.e.k === "p");
+    for (const a of players(F)) for (const b of players(B)) if (a.e.id === b.e.id) return mergeChains(a.i, null, b.i, true);
+    if (fe.k === "t") {
+      const A = P[fe.by];
+      for (const b of players(B)) {
+        const Y = P[b.e.id];
+        if (!Y.st.has(fe.ab)) continue;
+        const ov = overlap(A.st.get(fe.ab), Y.st.get(fe.ab));
+        if (ov.length) { fe.shared = ov; return mergeChains(F.length - 1, null, b.i, false); }
+      }
+    }
+    if (be.k === "t") {
+      const Bp = P[be.by];
+      for (const a of players(F)) {
+        const X = P[a.e.id];
+        if (!X.st.has(be.ab)) continue;
+        const ov = overlap(X.st.get(be.ab), Bp.st.get(be.ab));
+        if (ov.length) return mergeChains(a.i, { k: "t", ab: be.ab, by: X.i, shared: ov }, B.length - 2, false);
+      }
+    }
+    if (fe.k === "t" && be.k === "t" && fe.ab === be.ab) {
+      const ov = overlap(P[fe.by].st.get(fe.ab), P[be.by].st.get(fe.ab));
+      if (ov.length) { fe.shared = ov; return mergeChains(F.length - 1, null, B.length - 2, false); }
+    }
+    return false;
+  }
+
+  function afterMove() {
+    $("#guess").value = ""; setMsgHolder("", "");
+    if (tryJoin()) finishGame(false);
+    render();
+    if (!G.done) $("#guess").focus({ preventScroll: true });
+  }
+  function playTeam(ab, side) {
+    side = side || G.active;
+    const cp = currentPlayer(side), T = TEAM[ab];
+    if (G.done || stepKind(side) !== "team") return;
+    if (!cp.st.has(ab)) { miss(cp.name + " never played for the " + T.name + "."); return; }
+    sideChain(side).push({ k: "t", ab, by: cp.i, shared: null }); G.hist.push(side);
+    afterMove();
+  }
+  function playPlayer(id, side) {
+    side = side || G.active;
+    if (G.done || stepKind(side) !== "player") return;
+    const c = sideChain(side), te = c[c.length - 1], prev = P[te.by], Q = P[id], T = TEAM[te.ab];
+    if (c.some((e) => e.k === "p" && e.id === id)) { miss(Q.name + " is already in this chain."); return; }
+    if (!Q.st.has(te.ab)) { miss(Q.name + " never played for the " + T.name + "."); return; }
+    const ov = overlap(prev.st.get(te.ab), Q.st.get(te.ab));
+    if (!ov.length) { miss(Q.name + " played for the " + T.name + " in " + yearsText(Q.st.get(te.ab)) + ", but never alongside " + prev.name + " (" + yearsText(prev.st.get(te.ab)) + ")."); return; }
+    te.shared = ov; c.push({ k: "p", id }); G.hist.push(side);
+    afterMove();
+  }
+
+  const gameSource = (q) => {
+    if (!G || G.done) return [];
+    if (stepKind() === "team") return suggestTeams(q);
+    return suggestPlayers(q, new Set(sideChain(G.active).filter((e) => e.k === "p").map((e) => e.id)));
+  };
+  const gameAutoPick = (o) => { if (!o || !G || G.done) return; if (o.type === "team") playTeam(o.ab); else playPlayer(o.id); };
+  let gameAuto = { close() {}, items: () => [], sel: () => -1 };
+
+  function submitText() {
+    const raw = norm($("#guess").value), shown = gameAuto.items(), sel = gameAuto.sel(), kind = stepKind();
+    if (!raw) { setMsgHolder("Type a " + kind + " name.", "bad"); renderMsgOnly(); return; }
+    let pick = sel >= 0 ? shown[sel] : null;
+    if (!pick) {
+      if (kind === "team") {
+        const cp = currentPlayer();
+        let m = TEAMS.filter((t) => t.key === raw || t.ab.toLowerCase() === raw || (NICK[t.ab] || "").split(" ").indexOf(raw) >= 0);
+        if (!m.length && shown.length === 1) m = [TEAM[shown[0].ab]];
+        const played = m.filter((t) => cp.st.has(t.ab));
+        if (m.length) pick = { type: "team", ab: (played[0] || m[0]).ab };
+      } else {
+        const c = sideChain(G.active), te = c[c.length - 1], prev = P[te.by];
+        const ids = (BYKEY.get(raw) || []).filter((i) => !c.some((e) => e.k === "p" && e.id === i));
+        const good = ids.filter((i) => P[i].st.has(te.ab) && overlap(prev.st.get(te.ab), P[i].st.get(te.ab)).length);
+        const idc = good.length ? good : ids;
+        if (idc.length) pick = { type: "player", id: idc.slice().sort((a, b) => P[b].gp - P[a].gp)[0] };
+        else if (shown.length === 1) pick = shown[0];
+      }
+    }
+    if (!pick) { setMsgHolder(shown.length ? "Pick a name from the list." : kind === "team" ? "No team by that name." : "No player by that name in this game.", "bad"); renderMsgOnly(); return; }
+    gameAuto.close(); gameAutoPick(pick);
+  }
+
+  /* ---------- hints: 3 per game ---------- */
+  function teamsOnRoute(b, target) {
+    const out = [];
+    let cur = target;
+    while (b.prev[cur] >= 0) { out.push(TEAM[rosterTeam[b.prevR[cur]]].name); cur = b.prev[cur]; }
+    return out.reverse();
+  }
+  function captainsText(ab, yrs, cp) {
+    const code = FRANCHISE[ab] || ab, lo = Math.min.apply(null, [...yrs]), hi = Math.max.apply(null, [...yrs]);
+    const inChain = new Set(G.f.concat(G.b).filter((e) => e.k === "p").map((e) => P[e.id].name));
+    const caps = [], alts = [];
+    const add = (arr, n) => { if (n !== cp.name && !inChain.has(n) && arr.indexOf(n) < 0) arr.push(n); };
+    if (CAPT && CAPT[code]) CAPT[code].forEach((r) => { if (r[0] <= hi && r[1] >= lo) add(caps, r[2]); });
+    if (ALT) yrs.forEach((y) => { const x = ALT[y] && ALT[y][ab]; if (x) { x.C.forEach((n) => add(caps, n)); x.A.forEach((n) => add(alts, n)); } });
+    const T = TEAM[ab].name;
+    if (caps.length || alts.length) {
+      return "Captains of the " + T + " in the seasons " + cp.name + " was there (" + yearsText(yrs) + "): " + (caps.length ? caps.join(", ") : "none on record") + "." +
+        (alts.length ? " Assistant captains: " + alts.join(", ") + "." : " Assistant captains are only on record for recent seasons.");
+    }
+    const cnt = new Map();
+    for (const r of plRosters[cp.i]) if (rosterTeam[r] === ab) for (const m of rosterPl[r]) if (m !== cp.i && !inChain.has(P[m].name)) cnt.set(m, (cnt.get(m) || 0) + 1);
+    const top = [...cnt.entries()].sort((a, b) => b[1] - a[1] || P[b[0]].gp - P[a[0]].gp).slice(0, 4).map((x) => P[x[0]].name);
+    return "There are no captain records for the " + T + " in those seasons. Longest-serving teammates of " + cp.name + " there: " + top.join(", ") + ".";
+  }
+  function hint() {
+    if (G.done || G.hints >= MAXH) return;
+    const n = G.hints + 1, a1 = currentPlayer("f"), a2 = currentPlayer("b"), b = bfsFrom(a1.i), d = b.dist[a2.i];
+    let txt;
+    if (n === 1) {
+      const mid = d - 1;
+      txt = "The fastest connection between " + a1.name + " and " + a2.name + " uses " + d + (d === 1 ? " team" : " teams") + " and " + (mid === 0 ? "no players" : mid + (mid === 1 ? " player" : " players")) + " in between.";
+    } else if (n === 2) {
+      const e = endOf(G.active), cp = currentPlayer();
+      txt = e.k === "t" ? captainsText(e.ab, P[e.by].st.get(e.ab), P[e.by]) : cp.name + " played for: " + cp.teams.map((ab) => TEAM[ab].name).join(", ") + ".";
+    } else {
+      const ts = teamsOnRoute(b, a2.i);
+      txt = "The fastest connection runs through: " + ts.join(", then ") + ".";
+    }
+    G.hints = n; G.hintLog.push(txt); render();
+  }
+
+  function undo() {
+    if (G.done || !G.hist.length) return;
+    const side = G.hist.pop(), c = sideChain(side), e = c.pop();
+    if (e.k === "p") c[c.length - 1].shared = null;
+    G.active = side; setMsgHolder("", ""); render(); $("#guess").focus({ preventScroll: true });
+  }
+  function giveUp() { if (G.done) return; G.gaveUp = true; finishGame(true); render(); }
+  function swapSide() { if (G.done) return; G.active = G.active === "f" ? "b" : "f"; setMsgHolder("", ""); render(); $("#guess").focus({ preventScroll: true }); }
+
+  function bestChainHtml() {
+    const b = G.fromS, seq = [G.t], rs = [];
+    let cur = G.t;
+    while (cur !== G.s) { rs.push(b.prevR[cur]); cur = b.prev[cur]; seq.push(cur); }
+    seq.reverse(); rs.reverse();
+    return '<ol class="best">' + seq.map((id, k) => "<li>" + esc(P[id].name) + (k > 0 ? " <small>via " + esc(TEAM[rosterTeam[rs[k - 1]]].name) + ", " + yearsText([rosterYear[rs[k - 1]]]) + "</small>" : "") + "</li>").join("") + "</ol>";
+  }
+  let resultHtml = "";
+  function finishGame(gaveUp) {
+    G.done = true;
+    const teamsUsed = gaveUp ? 0 : G.chain.filter((e) => e.k === "t").length, extra = teamsUsed - G.par;
+    if (gaveUp) {
+      resultHtml = '<div class="result"><h2>Shortest chain</h2><p>One way to link ' + esc(P[G.s].name) + " to " + esc(P[G.t].name) + " in " + G.par + (G.par === 1 ? " team" : " teams") + ".</p>" + bestChainHtml();
+    } else {
+      const stars = extra <= 0 && G.hints === 0 ? 3 : extra <= 1 && G.hints <= 1 ? 2 : 1;
+      const head = ["", "Third star", "Second star", "First star"][stars];
+      const line = extra === 0 ? "You matched par." : extra < 0 ? "Better than par." : "You used " + extra + " extra team" + (extra > 1 ? "s" : "") + ".";
+      resultHtml = '<div class="result"><h2>' + head + '</h2><div class="bigstars" role="img" aria-label="' + stars + ' of 3 stars">' + [1, 2, 3].map((n) => "<i" + (n <= stars ? ' class="on"' : "") + "></i>").join("") + "</div><p>" + line + "</p>" +
+        '<div class="stat">' + teamsUsed + " team" + (teamsUsed === 1 ? "" : "s") + ", par " + G.par + " \u00b7 " + G.hints + " hint" + (G.hints === 1 ? "" : "s") + " \u00b7 " + G.misses + " miss" + (G.misses === 1 ? "" : "es") + "</div>" +
+        (extra > 0 ? "<p>A shorter route:</p>" + bestChainHtml() : "");
+    }
+    resultHtml += '<div class="rbtns"><button class="btn primary" type="button" id="againBtn">Play again</button><button class="btn" type="button" id="changeBtn">Change players</button></div></div>';
+  }
+  function showResult() {
+    $("#lane").innerHTML += resultHtml;
+    const a = $("#againBtn"), c = $("#changeBtn");
+    if (a) a.addEventListener("click", playAgain);
+    if (c) c.addEventListener("click", () => setScreen("setup"));
+  }
+  function playAgain() {
+    const r = randomPair(mode);
+    if (!r) return;
+    SEL = [r[0], r[1]]; setupCard(0); setupCard(1); startGame(r[0], r[1]);
+  }
+
+  /* optional extra data: captains by franchise and season, alternates for recent seasons */
+  function loadExtras() {
+    const get = (f) => fetch(f).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    get("captains.json").then((j) => { if (j && typeof j === "object") CAPT = j; });
+    get("alternates.json").then((j) => {
+      if (!j) return;
+      const byName = {}; TEAMS.forEach((t) => { byName[t.key] = t.ab; });
+      ALT = {};
+      Object.keys(j).forEach((y) => { ALT[y] = {}; Object.keys(j[y]).forEach((nm) => { const ab = byName[norm(nm.replace(/\s*\(.*?\)\s*/g, " "))]; if (ab) ALT[y][ab] = { C: j[y][nm].C || [], A: j[y][nm].A || [] }; }); });
+    });
+  }
+
+  /* ---------- wiring ---------- */
+  const AUTO = [0, 1].map((k) => makeAuto($("#in" + k), $("#sg" + k), (q) => suggestPlayers(q, new Set(SEL[1 - k] != null ? [SEL[1 - k]] : [])), (o) => choose(k, o.id)));
+  [0, 1].forEach((k) => {
+    const inp = $("#in" + k);
+    inp.addEventListener("input", () => { if (SEL[k] != null && P[SEL[k]].name !== inp.value) { SEL[k] = null; $("#pimg" + k).innerHTML = PLACEHOLDER; $("#pmeta" + k).textContent = ""; $("#startBtn").disabled = true; } });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const a = AUTO[k], shown = a.items(), sel = a.sel();
+      let id = null;
+      if (sel >= 0 && shown[sel]) id = shown[sel].id;
+      else {
+        const ids = BYKEY.get(norm(inp.value)) || [];
+        if (ids.length) id = ids.slice().sort((x, y) => P[y].gp - P[x].gp)[0];
+        else if (shown.length === 1) id = shown[0].id;
+      }
+      if (id != null) { a.close(); choose(k, id); } else setupMsg(shown.length ? "Pick a name from the list." : "No player by that name. Try the list that appears as you type.");
+    });
+    $("#rnd" + k).addEventListener("click", () => chooseForMe(k));
+  });
+  $("#modes").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    mode = b.getAttribute("data-m"); renderModes();
+  });
+  $("#startBtn").addEventListener("click", () => {
+    if (SEL[0] == null || SEL[1] == null) return;
+    if (SEL[0] === SEL[1]) { setupMsg("Pick two different players."); return; }
+    startGame(SEL[0], SEL[1]);
+  });
+  $("#surpriseBtn").addEventListener("click", surprise);
+  $("#backBtn").addEventListener("click", () => setScreen("setup"));
+
+  gameAuto = makeAuto($("#guess"), $("#sugg"), gameSource, gameAutoPick);
+  $("#form").addEventListener("submit", (e) => { e.preventDefault(); if (G && !G.done) submitText(); });
+  $("#guess").addEventListener("input", () => { if (msgText) { setMsgHolder("", ""); renderMsgOnly(); } });
+  $("#hintBtn").addEventListener("click", hint);
+  $("#undoBtn").addEventListener("click", undo);
+  $("#giveBtn").addEventListener("click", giveUp);
+  $("#swapBtn").addEventListener("click", swapSide);
+  $("#lane").addEventListener("click", (e) => { const b = e.target.closest(".slot.idle"); if (!b || !G || G.done) return; G.active = b.getAttribute("data-side"); setMsgHolder("", ""); render(); $("#guess").focus({ preventScroll: true }); });
+
+  window.__CTS = { P: () => P, TEAM: () => TEAM, G: () => G, init, bfsFrom, POOL, logoFor, nodeContext, teamYear, startGame, hint, swapSide, undo, tryJoin, setCapt: (c, a) => { CAPT = c; ALT = a; }, randomPair, mugUrls, SEL: () => SEL, setMode: (m) => { mode = m; }, chooseForMe, playTeam, playPlayer, finishGame: () => resultHtml, BYKEY: () => BYKEY };
+
+  fetch("data.json")
+    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then((d) => { init(d); loadExtras(); })
+    .catch((err) => {
+      const l = $("#loading"); l.className = "loading err";
+      $("#loadTitle").textContent = "Could not load the rosters";
+      $("#loadMsg").textContent = "The player data did not download (" + err.message + "). Reload the page to try again.";
+    });
+})();
+</script>
